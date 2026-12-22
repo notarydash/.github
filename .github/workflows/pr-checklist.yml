@@ -1,0 +1,33 @@
+# Org-required check (ruleset "Require workflows to pass"): the PR description must follow the
+# merge-checklist rules in notarydash-plugins templates/AGENTS.md. See scripts/check_pr_checklist.py.
+#
+# Ruleset workflows only fire on opened/synchronize/reopened (types below are ignored there), so the body is
+# fetched from the API at run time: after editing the description, re-run with `gh run rerun <id> --failed`.
+name: pr-checklist
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  pr-checklist:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: notarydash/.github
+          ref: main
+          persist-credentials: false
+      - name: Check the PR description
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh pr view "$PR" --repo "$REPO" --json body -q .body > "$RUNNER_TEMP/body.md"
+          python3 scripts/check_pr_checklist.py "$RUNNER_TEMP/body.md"
