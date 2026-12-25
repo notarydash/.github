@@ -13,6 +13,8 @@ Org-wide GitHub Actions for NotaryDash.
 - commands in a checklist sit under `## ⚠️ **PRE-MERGE: RUN THESE COMMANDS**` / `**POST-MERGE: …**`
 - no "e.g.", "etc.", "as usual", "see README" in a checklist; each `<placeholder>` in a command has a
   `# comment` saying where its value comes from
+- all of a checklist's commands in one fenced block, or one block that runs a complete shell script; a second
+  block, or live-state commands given only in inline code, fails the PR
 
 It runs in every repo as an organization ruleset workflow ("Require workflows to pass before merging").
 Ruleset workflows fire only on opened/synchronize/reopened, so the check reads the description from the API
