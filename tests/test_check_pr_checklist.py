@@ -99,7 +99,15 @@ class Check(unittest.TestCase):
                 "**2. Check.**\n\n```bash\ncurl -sS https://x.test\n```\n"))
             errors = check(body)
             self.assertEqual(len(errors), 1, errors)
-            self.assertIn(f"{kind}-merge checklist has 2 command blocks", errors[0])
+            self.assertIn(f"{kind}-merge checklist has extra command blocks", errors[0])
+
+    def test_separate_block_needs_a_reason_each_time(self):
+        body = OK_NONE.replace("## Post-merge checklist\n\nNone.\n", (
+            "## ⚠️ **POST-MERGE: RUN THESE COMMANDS**\n\n```bash\ndocker compose pull &&\n  docker compose up -d\n```\n\n"
+            "**Separate:** drops data, so confirm the backup first.\n\n```bash\ndocker volume rm old\n```\n"))
+        self.assertEqual(check(body), [])
+        self.assertEqual(len(check(body + "\n```bash\ndocker stop a\n```\n")), 1)
+        self.assertEqual(len(check(body.replace("drops data, so confirm the backup first.", ""))), 1)
 
     def test_one_block_per_checklist_passes(self):
         block = ("## ⚠️ **{}-MERGE: RUN THESE COMMANDS**\n\n```bash\nset -euo pipefail\n\n"
@@ -112,7 +120,7 @@ class Check(unittest.TestCase):
             "## ⚠️ **POST-MERGE: RUN THESE COMMANDS**\n\n1. `docker stop a`\n2. `docker compose up -d`\n"))
         errors = check(body)
         self.assertEqual(len(errors), 2, errors)
-        self.assertIn("one fenced block", errors[0])
+        self.assertIn("in a fenced block", errors[0])
 
     def test_read_only_commands_outside_checklists_allowed(self):
         body = OK_NONE.replace("Docs only.", "Verified with `gcloud run services describe x` and `pytest -q`.")

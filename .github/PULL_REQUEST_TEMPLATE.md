@@ -15,10 +15,12 @@ Keep both checklists at the end. Leave None when no action is needed.
 For manual steps, replace None with ordered checkboxes naming the owner and timing.
 Put every command a person must run in the relevant checklist only.
 If commands are required, replace that checklist heading with the matching heading below.
-Put ALL of a checklist's commands in ONE fenced code block, or one block that runs a complete shell script.
-The pr-checklist check rejects a checklist with more than one block.
+Chain commands with && whenever possible, in one fenced code block or one block that runs a complete shell script.
+Do not group commands just to have one block. If one may fail, is dangerous or needs a check first, give it its own
+block after a line saying "Separate: <reason>". The pr-checklist check rejects extra blocks without that line.
 Give complete commands in order, including project, environment, region and flags.
-Use # comments in the block for step numbers, what changes, how to verify it and how to roll back. Never paste secrets.
+Explain what changes, how to verify it and how to roll back in text outside the block: # comments break when pasted
+into zsh. Never paste secrets.
 For each placeholder, add a # comment on the same line explaining where to get the value.
 
 Before merge: ## ⚠️ **PRE-MERGE: RUN THESE COMMANDS**

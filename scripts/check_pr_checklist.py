@@ -10,8 +10,9 @@ Rules (see notarydash-plugins templates/AGENTS.md, "Pull Requests — Merge Chec
 3. A checklist section holding commands uses the large bold header: ## ⚠️ **PRE-MERGE: RUN THESE COMMANDS**.
 4. Checklists give the complete command set: no "e.g.", "etc.", "as usual", "see README", and every
    <placeholder> inside a command block carries a # comment saying where the value comes from.
-5. Each checklist puts all its commands in ONE fenced block, or one block that runs a complete script. A second
-   block, or a live-state command given only in inline code, fails.
+5. Each checklist puts its commands in one fenced block, or one block that runs a complete script. Commands that are
+   unsafe to group may have their own block, with a "Separate: <reason>" line before it. An unexplained extra block,
+   or a live-state command given only in inline code, fails.
 """
 import re
 import shlex
@@ -21,6 +22,7 @@ HEADING = re.compile(r"^(#{1,6})\s+(.*)$")
 CHECKLIST = re.compile(r"\b(pre|post)[- ]merge\b", re.I)
 LOUD = re.compile(r"\*\*.*RUN THESE COMMANDS.*\*\*")
 VAGUE = re.compile(r"\be\.g\.|\betc\b\.?|\bas usual\b|\bsee (the )?readme\b", re.I)
+SEPARATE = re.compile(r"^\W*separate\W*:\W*\w", re.I)
 PLACEHOLDER = re.compile(r"<[A-Za-z][\w .:/-]*>")
 
 # gcloud: a mutating verb anywhere after the command group (so "gcloud run services describe" is fine).
@@ -102,6 +104,7 @@ def parse(body):
 def check(body):
     errors, seen = [], set()
     blocks, inline = {"pre": [], "post": []}, {"pre": [], "post": []}
+    unexplained, separate = {"pre": [], "post": []}, {"pre": False, "post": False}
     for n, heading, level, text, in_code in parse(body):
         section = CHECKLIST.search(heading)
         if section:
@@ -113,8 +116,12 @@ def check(body):
             continue
         kind = section[1].lower()
         if in_code and text.strip() and in_code not in blocks[kind]:
+            if blocks[kind] and not separate[kind]:
+                unexplained[kind].append(in_code)
             blocks[kind].append(in_code)
+            separate[kind] = False
         if not in_code:
+            separate[kind] = separate[kind] or bool(SEPARATE.search(text))
             inline[kind] += [(n, c) for c in live]
         if in_code and text.strip() and not (level <= 2 and LOUD.search(heading)):
             errors.append(f"line {n}: commands under '{heading}' need the large bold header, "
@@ -125,12 +132,12 @@ def check(body):
             errors.append(f"line {n}: placeholder {PLACEHOLDER.search(text)[0]} needs a # comment saying "
                           f"where the value comes from")
     for kind in ("pre", "post"):
-        if len(blocks[kind]) > 1:
-            errors.append(f"line {blocks[kind][1]}: the {kind.title()}-merge checklist has {len(blocks[kind])} command "
-                          f"blocks (lines {', '.join(map(str, blocks[kind]))}); merge them into one block or one "
-                          f"complete shell script, with verify and rollback notes as # comments")
+        if unexplained[kind]:
+            errors.append(f"line {unexplained[kind][0]}: the {kind.title()}-merge checklist has extra command blocks "
+                          f"(lines {', '.join(map(str, unexplained[kind]))}); chain them into one block or one complete "
+                          f"shell script, or, if grouping is unsafe, put 'Separate: <reason>' on the line before the block")
         if not blocks[kind]:
-            errors += [f"line {n}: put this {kind.title()}-merge command in the checklist's one fenced block: {c.strip()}"
+            errors += [f"line {n}: put this {kind.title()}-merge command in a fenced block: {c.strip()}"
                        for n, c in inline[kind]]
     missing = [f"missing the {kind.title()}-merge checklist section (write 'None' if empty)"
                for kind in ("pre", "post") if kind not in seen]
