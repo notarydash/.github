@@ -13,6 +13,8 @@ Rules (see notarydash-plugins templates/AGENTS.md, "Pull Requests — Merge Chec
 5. Each checklist puts its commands in one fenced block, or one block that runs a complete script. Commands that are
    unsafe to group may have their own block, with a "Separate: <reason>" line before it. An unexplained extra block,
    or a live-state command given only in inline code, fails.
+6. Anywhere in the body, three or more one-command shell blocks in a row fail, even with a short paragraph or a
+   sub-heading between them. A "Separate: <reason>" line, an H1/H2 or a longer explanation ends the row.
 """
 import re
 import shlex
@@ -23,6 +25,9 @@ CHECKLIST = re.compile(r"\b(pre|post)[- ]merge\b", re.I)
 LOUD = re.compile(r"\*\*.*RUN THESE COMMANDS.*\*\*")
 VAGUE = re.compile(r"\be\.g\.|\betc\b\.?|\bas usual\b|\bsee (the )?readme\b", re.I)
 SEPARATE = re.compile(r"^\W*separate\W*:\W*\w", re.I)
+SHELL_FENCE = re.compile(r"^(?:`{3,}|~{3,})\s*(?:bash|sh|shell|zsh|console)?\s*$", re.I)
+MAX_ROW = 2  # one-command blocks allowed in a row
+SHORT_TEXT = 60  # words between two blocks that still count as "in a row"
 PLACEHOLDER = re.compile(r"<[A-Za-z][\w .:/-]*>")
 
 # gcloud: a mutating verb anywhere after the command group (so "gcloud run services describe" is fine).
@@ -101,6 +106,37 @@ def parse(body):
         yield n, heading, level, line, 0
 
 
+def one_command_rows(body):
+    """Return lists of opening-fence line numbers for each row of too many one-command shell blocks."""
+    rows, row, words, fence = [], [], 0, None
+    for n, line in enumerate(body.splitlines(), 1):
+        stripped = line.strip()
+        if fence:
+            if not stripped.startswith(fence):
+                content.append(stripped)
+                continue
+            fence = None
+            # A command continued with a trailing backslash is still one command.
+            commands = [c for c in "\n".join(content).replace("\\\n", " ").splitlines() if c.strip()]
+            if shell and len(commands) == 1:
+                if words > SHORT_TEXT:
+                    rows.append(row)
+                    row = []
+                row.append(start)
+            elif shell:
+                rows.append(row)
+                row = []
+            words = 0
+        elif stripped.startswith(("```", "~~~")):
+            fence, start, content, shell = stripped[:3], n, [], bool(SHELL_FENCE.match(stripped))
+        elif SEPARATE.search(stripped) or ((m := HEADING.match(stripped)) and len(m[1]) <= 2):
+            rows.append(row)
+            row, words = [], 0
+        else:
+            words += len(stripped.split())
+    return [r for r in rows + [row] if len(r) > MAX_ROW]
+
+
 def check(body):
     errors, seen = [], set()
     blocks, inline = {"pre": [], "post": []}, {"pre": [], "post": []}
@@ -139,6 +175,8 @@ def check(body):
         if not blocks[kind]:
             errors += [f"line {n}: put this {kind.title()}-merge command in a fenced block: {c.strip()}"
                        for n, c in inline[kind]]
+    errors += [f"line {row[0]}: {len(row)} one-command blocks in a row (lines {', '.join(map(str, row))}); chain them "
+               f"with && in one block" for row in one_command_rows(body)]
     missing = [f"missing the {kind.title()}-merge checklist section (write 'None' if empty)"
                for kind in ("pre", "post") if kind not in seen]
     return list(dict.fromkeys(missing + errors))

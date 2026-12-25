@@ -109,6 +109,21 @@ class Check(unittest.TestCase):
         self.assertEqual(len(check(body + "\n```bash\ndocker stop a\n```\n")), 1)
         self.assertEqual(len(check(body.replace("drops data, so confirm the backup first.", ""))), 1)
 
+    def test_row_of_one_command_blocks_fails_anywhere(self):
+        def rows(between, count=3, block="```bash\ncurl -sS https://x.test\n```\n"):
+            body = OK_NONE.replace("Docs only.", f"\n{between}\n".join([block] * count))
+            return [e for e in check(body) if "blocks in a row" in e]
+
+        for between in ("", "Then check the second host.", "### Step", "**2. Next.** Verify: prints 200."):
+            self.assertEqual(len(rows(between)), 1, between)
+        self.assertEqual(len(rows("", block="```\ncurl -sS \\\n  https://x.test\n```\n")), 1)
+        self.assertEqual(rows("", count=2), [])
+        self.assertEqual(rows("Separate: check the output first."), [])
+        self.assertEqual(rows("## Next section"), [])
+        self.assertEqual(rows("word " * 61), [])
+        self.assertEqual(rows("", block="```json\n{}\n```\n"), [])
+        self.assertEqual(rows("", block="```bash\na &&\n  b\n```\n"), [])
+
     def test_one_block_per_checklist_passes(self):
         block = ("## ⚠️ **{}-MERGE: RUN THESE COMMANDS**\n\n```bash\nset -euo pipefail\n\n"
                  "# 1. Stop. Roll back: docker start a\ndocker stop a\n\n# 2. Verify: prints 200\n"
