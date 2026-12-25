@@ -3,7 +3,7 @@
 
 Usage: check_pr_checklist.py BODY_FILE   (reads stdin when BODY_FILE is "-")
 
-Rules (see notarydash-plugins templates/AGENTS.md, "Pull Requests — Merge Checklists"):
+Rules (see rules/pr-checklist.md):
 1. The body has a Pre-merge and a Post-merge checklist section.
 2. No live-state command (gcloud create/update/..., scp, ssh with a mutating remote command, kubectl apply,
    docker compose up, artisan migrate, SQL writes, ...) appears in code outside those sections.
