@@ -91,6 +91,29 @@ class Check(unittest.TestCase):
         self.assertTrue(any("placeholder <host>" in e for e in check(bad)))
         self.assertEqual(check(good), [])
 
+    def test_split_command_blocks_fail(self):
+        # One block per step made the reviewer copy eight snippets in order.
+        for kind in ("Pre", "Post"):
+            body = OK_NONE.replace(f"## {kind}-merge checklist\n\nNone.\n", (
+                f"## ⚠️ **{kind.upper()}-MERGE: RUN THESE COMMANDS**\n\n**1. Stop.**\n\n```bash\ndocker stop a\n```\n\n"
+                "**2. Check.**\n\n```bash\ncurl -sS https://x.test\n```\n"))
+            errors = check(body)
+            self.assertEqual(len(errors), 1, errors)
+            self.assertIn(f"{kind}-merge checklist has 2 command blocks", errors[0])
+
+    def test_one_block_per_checklist_passes(self):
+        block = ("## ⚠️ **{}-MERGE: RUN THESE COMMANDS**\n\n```bash\nset -euo pipefail\n\n"
+                 "# 1. Stop. Roll back: docker start a\ndocker stop a\n\n# 2. Verify: prints 200\n"
+                 "curl -sS https://x.test\n```\n\nTo undo step 1, run `docker start a`.\n")
+        self.assertEqual(check(block.format("PRE") + "\n" + block.format("POST")), [])
+
+    def test_inline_only_commands_in_checklist_fail(self):
+        body = OK_NONE.replace("## Post-merge checklist\n\nNone.\n", (
+            "## ⚠️ **POST-MERGE: RUN THESE COMMANDS**\n\n1. `docker stop a`\n2. `docker compose up -d`\n"))
+        errors = check(body)
+        self.assertEqual(len(errors), 2, errors)
+        self.assertIn("one fenced block", errors[0])
+
     def test_read_only_commands_outside_checklists_allowed(self):
         body = OK_NONE.replace("Docs only.", "Verified with `gcloud run services describe x` and `pytest -q`.")
         self.assertEqual(check(body), [])

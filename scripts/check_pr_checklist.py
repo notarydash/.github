@@ -10,6 +10,8 @@ Rules (see notarydash-plugins templates/AGENTS.md, "Pull Requests — Merge Chec
 3. A checklist section holding commands uses the large bold header: ## ⚠️ **PRE-MERGE: RUN THESE COMMANDS**.
 4. Checklists give the complete command set: no "e.g.", "etc.", "as usual", "see README", and every
    <placeholder> inside a command block carries a # comment saying where the value comes from.
+5. Each checklist puts all its commands in ONE fenced block, or one block that runs a complete script. A second
+   block, or a live-state command given only in inline code, fails.
 """
 import re
 import shlex
@@ -75,27 +77,31 @@ def is_live(command):
 
 
 def parse(body):
-    """Yield (line_no, section_heading, heading_level, text, in_code) for every line."""
-    heading, level, fence = "", 0, None
+    """Yield (line_no, section_heading, heading_level, text, block) for every line.
+
+    block is the line number of the opening fence, or 0 outside fenced code.
+    """
+    heading, level, fence, block = "", 0, None, 0
     for n, line in enumerate(body.splitlines(), 1):
         stripped = line.strip()
         if fence:
             if stripped.startswith(fence):
                 fence = None
                 continue
-            yield n, heading, level, line, True
+            yield n, heading, level, line, block
             continue
         if stripped.startswith(("```", "~~~")):
-            fence = stripped[:3]
+            fence, block = stripped[:3], n
             continue
         if m := HEADING.match(stripped):
             level, heading = len(m[1]), m[2]
             continue
-        yield n, heading, level, line, False
+        yield n, heading, level, line, 0
 
 
 def check(body):
     errors, seen = [], set()
+    blocks, inline = {"pre": [], "post": []}, {"pre": [], "post": []}
     for n, heading, level, text, in_code in parse(body):
         section = CHECKLIST.search(heading)
         if section:
@@ -105,6 +111,11 @@ def check(body):
         if not section:
             errors += [f"line {n}: command outside the checklists, move it into one: {c.strip()}" for c in live]
             continue
+        kind = section[1].lower()
+        if in_code and text.strip() and in_code not in blocks[kind]:
+            blocks[kind].append(in_code)
+        if not in_code:
+            inline[kind] += [(n, c) for c in live]
         if in_code and text.strip() and not (level <= 2 and LOUD.search(heading)):
             errors.append(f"line {n}: commands under '{heading}' need the large bold header, "
                           f"'## ⚠️ **{section[1].upper()}-MERGE: RUN THESE COMMANDS**'")
@@ -113,6 +124,14 @@ def check(body):
         if in_code and PLACEHOLDER.search(text) and "#" not in text.split(PLACEHOLDER.search(text)[0], 1)[1]:
             errors.append(f"line {n}: placeholder {PLACEHOLDER.search(text)[0]} needs a # comment saying "
                           f"where the value comes from")
+    for kind in ("pre", "post"):
+        if len(blocks[kind]) > 1:
+            errors.append(f"line {blocks[kind][1]}: the {kind.title()}-merge checklist has {len(blocks[kind])} command "
+                          f"blocks (lines {', '.join(map(str, blocks[kind]))}); merge them into one block or one "
+                          f"complete shell script, with verify and rollback notes as # comments")
+        if not blocks[kind]:
+            errors += [f"line {n}: put this {kind.title()}-merge command in the checklist's one fenced block: {c.strip()}"
+                       for n, c in inline[kind]]
     missing = [f"missing the {kind.title()}-merge checklist section (write 'None' if empty)"
                for kind in ("pre", "post") if kind not in seen]
     return list(dict.fromkeys(missing + errors))
