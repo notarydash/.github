@@ -5,7 +5,7 @@ Org-wide GitHub Actions for NotaryDash.
 ## pr-checklist
 
 `.github/workflows/pr-checklist.yml` fails a PR whose description breaks the merge-checklist rules (the
-"Pull Requests — Merge Checklists" section of `notarydash-plugins/notarydash/templates/AGENTS.md`):
+`rules/pr-checklist.md`):
 
 - both a Pre-merge and a Post-merge checklist section, `None` when empty
 - no live-state command (`gcloud … update`, `scp`, `ssh host 'docker compose up'`, `kubectl apply`,
@@ -32,3 +32,13 @@ Run it locally against any PR:
 gh pr view 22 -R notarydash/notarydash-cloud-infra --json body -q .body | python3 scripts/check_pr_checklist.py -
 python3 -m unittest discover -s tests -v
 ```
+
+## sync-pr-rules
+
+`rules/pr-checklist.md` is the source of the "Pull Requests — Merge Checklists" section agents get from
+`notarydash-plugins/notarydash/templates/AGENTS.md`. Change the rule and the check here, in one PR. When it merges,
+`.github/workflows/sync-pr-rules.yml` copies the file into that template, bumps the plugin version and opens or
+updates a PR in `notarydash-plugins`. Merging that PR releases the plugin.
+
+It uses the `notarydash-ci` app. `AUTOFIX_APP_CLIENT_ID` (variable) and `AUTOFIX_APP_PRIVATE_KEY` (secret) live in the
+`rules-sync` environment, which only `main` can use.

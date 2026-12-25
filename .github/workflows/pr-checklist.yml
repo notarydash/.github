@@ -1,5 +1,5 @@
 # Org-required check (ruleset "Require workflows to pass"): the PR description must follow the
-# merge-checklist rules in notarydash-plugins templates/AGENTS.md. See scripts/check_pr_checklist.py.
+# merge-checklist rules in rules/pr-checklist.md. See scripts/check_pr_checklist.py.
 #
 # Ruleset workflows only fire on opened/synchronize/reopened (types below are ignored there), so the body is
 # fetched from the API at run time: after editing the description, re-run with `gh run rerun <id> --failed`.
